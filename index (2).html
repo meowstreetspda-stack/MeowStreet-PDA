@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b151a">
+  <meta name="description" content="MeowStreet PDA — your MeowStreets companion.">
+  <title>MeowStreet PDA</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="masthead">
+      <a class="brand" href="#" aria-label="MeowStreet PDA home" data-home>
+        <span class="brand-mark">🐾</span>
+        <span class="brand-copy"><strong>MEOWSTREET</strong><small>PDA COMPANION</small></span>
+      </a>
+      <div class="mast-player">
+        <span class="avatar" id="player-avatar">😺</span>
+        <div class="mast-player-copy">
+          <strong id="mast-player-name">MEOWSTREET PDA</strong>
+          <span><span class="status-dot" id="connection-dot"></span><span id="connection-label">Not connected</span><span class="mast-divider">·</span><span id="mast-player-level">Companion</span></span>
+        </div>
+      </div>
+      <div class="mast-actions">
+        <span class="api-pill"><i id="top-status-dot"></i><span id="top-status">Offline</span></span>
+        <button class="icon-button" data-page="settings" aria-label="Settings" title="Settings">⚙</button>
+      </div>
+    </header>
+    <nav id="navigation" class="main-nav" aria-label="Main navigation">
+      <button class="nav-item" data-page="play"><span class="nav-icon">▶</span>Play</button>
+      <button class="nav-item active" data-page="dashboard"><span class="nav-icon">⌂</span>Dashboard</button>
+      <button class="nav-item" data-page="profile"><span class="nav-icon">♙</span>Player Profile</button>
+      <button class="nav-item" data-page="crew"><span class="nav-icon">♧</span>Crew</button>
+      <button class="nav-item" data-page="mews"><span class="nav-icon">✉</span>Mews</button>
+      <button class="nav-item" data-page="tools"><span class="nav-icon">▦</span>City</button>
+      <button class="nav-item" data-page="settings"><span class="nav-icon">⚙</span>Settings</button>
+    </nav>
+    <main class="main-area">
+      <div class="page-heading">
+        <div><div class="eyebrow">MEOWSTREETS COMPANION</div><h1 id="page-title">Dashboard</h1></div>
+        <span class="heading-mark">🐾</span>
+      </div>
+      <div id="app" class="page-content" aria-live="polite"></div>
+      <footer>MeowStreet PDA <span>•</span> Unofficial community companion</footer>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="app.js"></script>
+</body>
+</html>
