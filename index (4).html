@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#202020"><meta name="description" content="MeowStreet PDA — mobile game companion.">
+  <title>MeowStreet PDA</title><link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <button class="menu-button" id="menu-toggle" aria-label="Open navigation">☰</button>
+    <a class="game-launch" href="https://meowstreets.com/" target="_blank" rel="noopener" aria-label="Open MeowStreets game" title="Open the actual MeowStreets game">🐈</a>
+    <div class="player-heading"><strong id="player-name">MEOWSTREET PDA <i class="online-dot"></i></strong><span id="player-subtitle">Connect your account · Player level —</span></div>
+    <div class="clock-block"><span id="clock">--:--:--</span><small>MEOWSTREETS TIME</small><small id="date">UTC</small></div>
+    <button class="settings-button" data-page="settings" aria-label="Settings">⚙</button>
+  </header>
+  <nav class="quick-nav" id="quick-nav" aria-label="Main navigation">
+    <button data-page="dashboard" class="active">⌂ <span>Dashboard</span></button><button data-page="profile">♙ <span>Profile</span></button><button data-page="crew">♧ <span>Crew</span></button><button data-page="mews">✉ <span>Mews</span></button><button data-page="city">▦ <span>City</span></button><button data-page="settings">⚙ <span>Settings</span></button>
+  </nav>
+  <main id="main-content">
+    <section class="money-strip">
+      <div class="cash" id="cash-value">▣ —</div>
+      <div class="quick-icons" aria-label="Player shortcuts">
+        <button type="button" data-info="education" title="Education">🎓<span>Education</span></button>
+        <button type="button" data-info="bank" title="Bank">🏦<span>Bank</span></button>
+        <button type="button" data-info="job" title="Current job">💼<span>Current Job</span></button>
+        <button type="button" data-info="fatcat" title="Fat Cat Pack">🐈<span>Fat Cat Pack</span></button>
+      </div>
+      <div id="quick-info" class="quick-info" hidden></div>
+    </section>
+    <div class="shortcut-row"><button data-page="profile">♙<span>PROFILE</span></button><button data-page="crew">♧<span>CREW</span></button><button data-page="city">▦<span>CITY</span></button></div>
+    <div id="app" aria-live="polite"></div>
+    <footer>MeowStreet PDA · Unofficial companion · <a href="https://meowstreets.com/api-docs/" target="_blank" rel="noopener">API documentation</a></footer>
+  </main>
+  <div id="toast" role="status" class="toast"></div>
+  <script src="app.js"></script>
+</body></html>
