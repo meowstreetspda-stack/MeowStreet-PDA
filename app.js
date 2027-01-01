@@ -1,945 +1,608 @@
-const API_BASE = "https://api.meowstreets.com/v1";
+const API_BASE = 'https://api.meowstreets.com/v1';
+const GAME_URL = 'https://meowstreets.com/';
+
+const app = document.getElementById('app');
 
 const pages = {
-  play: { title: "Play MeowStreets", subtitle: "Open the official game from your PDA." },
-  dashboard: { title: "Dashboard", subtitle: "Your MeowStreets overview." },
-  profile: { title: "Player Profile", subtitle: "Your personal game data." },
-  crew: { title: "Crew", subtitle: "Members, status and unlocked perks." },
-  mews: { title: "Mews", subtitle: "Your latest Mews." },
-  tools: { title: "Tools", subtitle: "Useful information from the city." },
-  settings: { title: "Settings", subtitle: "API connection and privacy." }
+  dashboard: 'Dashboard',
+  profile: 'Player Profile',
+  crew: 'Crew',
+  mews: 'Mews',
+  city: 'City',
+  settings: 'Settings',
+  play: 'Play MeowStreets'
 };
 
-let currentPage = "dashboard";
+let currentPage = 'dashboard';
 let cached = {};
 let toastTimer;
 
-const app = document.getElementById("app");
-
 const keyStore = {
-  get() {
-    return sessionStorage.getItem("meowstreets_api_key") || "";
-  },
-  set(value) {
-    sessionStorage.setItem("meowstreets_api_key", value);
-  },
-  clear() {
-    sessionStorage.removeItem("meowstreets_api_key");
-  }
+  get: () => sessionStorage.getItem('meowstreets_api_key') || '',
+  set: v => sessionStorage.setItem('meowstreets_api_key', v),
+  clear: () => sessionStorage.removeItem('meowstreets_api_key')
 };
 
-function prettyName(name) {
-  const labels = {
-    energy: "Energy",
-    nerve: "Nerve",
-    health: "Health",
-    happiness: "Happiness"
-  };
+const esc = v => String(v ?? '—').replace(/[&<>"']/g, c => ({
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;'
+}[c]));
 
-  return labels[String(name).toLowerCase()] ||
-    String(name).replaceAll("_", " ");
-}
+const fmt = v =>
+  typeof v === 'number' ? v.toLocaleString('en-US') : esc(v);
 
-function statCard(name, value) {
-  const item = value && typeof value === "object"
-    ? value
-    : { now: value };
-
-  const now = Number(item.now ?? item.current ?? item.value);
-  const max = Number(item.max ?? item.maximum);
-
-  const hasNow = Number.isFinite(now);
-  const hasMax = Number.isFinite(max) && max > 0;
-
-  const pct = hasNow && hasMax
-    ? Math.max(0, Math.min(100, now / max * 100))
-    : 0;
-
-  const icons = {
-    energy: "⚡",
-    nerve: "🧠",
-    health: "❤️",
-    happiness: "😺"
-  };
-
-  const icon = icons[String(name).toLowerCase()] || "✦";
-
-  const valueText = hasNow
-    ? `${now.toLocaleString("en-US")}${
-        hasMax
-          ? ` <span class="ms-stat-max">/ ${max.toLocaleString("en-US")}</span>`
-          : ""
-      }`
-    : escapeHtml(JSON.stringify(value));
-
-  return `
-    <article class="ms-stat">
-      <div class="ms-stat-top">
-        <span class="ms-stat-name">${escapeHtml(prettyName(name))}</span>
-        <span class="ms-stat-icon" aria-hidden="true">${icon}</span>
-      </div>
-
-      <div class="ms-stat-value">${valueText}</div>
-
-      ${
-        hasNow && hasMax
-          ? `
-            <div class="ms-track"
-              role="progressbar"
-              aria-label="${escapeHtml(prettyName(name))}"
-              aria-valuemin="0"
-              aria-valuemax="${max}"
-              aria-valuenow="${now}">
-              <div class="ms-fill" style="--bar-width:${pct}%"></div>
-            </div>
-
-            <div class="ms-stat-foot">
-              <span>${Math.round(pct)} %</span>
-              <span>
-                ${
-                  item.full_at
-                    ? `Full at ${escapeHtml(
-                        new Date(Number(item.full_at)).toLocaleTimeString(
-                          "en-US",
-                          { hour: "2-digit", minute: "2-digit" }
-                        )
-                      )}`
-                    : "Current status"
-                }
-              </span>
-            </div>
-          `
-          : ""
-      }
-    </article>
-  `;
-}
-
-function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, char => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;"
-  })[char]);
-}
-
-function toast(message) {
-  const el = document.getElementById("toast");
-
-  el.textContent = message;
-  el.classList.add("show");
+function toast(s) {
+  const e = document.getElementById('toast');
+  e.textContent = s;
+  e.classList.add('show');
 
   clearTimeout(toastTimer);
 
   toastTimer = setTimeout(
-    () => el.classList.remove("show"),
-    2800
+    () => e.classList.remove('show'),
+    2600
   );
 }
 
-function setConnection(connected, label) {
-  document.getElementById("connection-dot")
-    .classList.toggle("connected", connected);
+function clock() {
+  const d = new Date();
 
-  document.getElementById("top-status-dot")
-    .classList.toggle("connected", connected);
+  document.getElementById('clock').textContent =
+    d.toLocaleTimeString('en-GB');
 
-  document.getElementById("connection-label").textContent = label;
-
-  document.getElementById("top-status").textContent =
-    connected ? "Connected" : "Offline";
+  document.getElementById('date').textContent =
+    d.toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'short'
+    }).toUpperCase();
 }
 
-function hasKey() {
-  return Boolean(keyStore.get());
-}
+clock();
+setInterval(clock, 1000);
 
-async function apiGet(route) {
-  const key = keyStore.get();
-
-  if (!key) {
-    throw new Error("Please connect your API key in Settings first.");
+async function api(route) {
+  if (!keyStore.get()) {
+    throw Error('Connect your API key in Settings first.');
   }
 
-  const response = await fetch(`${API_BASE}${route}`, {
-    method: "GET",
+  const r = await fetch(API_BASE + route, {
     headers: {
-      "Authorization": `Bearer ${key}`,
-      "Accept": "application/json"
+      Authorization: `Bearer ${keyStore.get()}`,
+      Accept: 'application/json'
     }
   });
 
-  if (response.status === 304) {
+  if (r.status === 304) {
     return cached[route] ?? null;
   }
 
-  let body;
+  let j;
 
   try {
-    body = await response.json();
+    j = await r.json();
   } catch {
-    throw new Error(`Unexpected response (${response.status}).`);
+    throw Error(`Unexpected API response (${r.status}).`);
   }
 
-  if (!response.ok || body?.ok === false) {
-    const code = body?.error?.code || `HTTP ${response.status}`;
-    const message = body?.error?.message || "The API request failed.";
-
-    throw new Error(`${code}: ${message}`);
+  if (!r.ok || j.ok === false) {
+    throw Error(
+      `${j.error?.code || r.status}: ${
+        j.error?.message || 'API request failed.'
+      }`
+    );
   }
 
-  return body?.data ?? body;
+  cached[route] = j.data ?? j;
+
+  return cached[route];
 }
 
-function jsonBlock(data) {
+function setPlayer(d) {
+  const name =
+    d?.name ||
+    d?.cat?.name ||
+    'MEOWSTREET PDA';
+
+  const level =
+    d?.level ??
+    d?.cat?.level;
+
+  document.getElementById('player-name').innerHTML =
+    `${esc(name)} <i class="online-dot"></i>`;
+
+  document.getElementById('player-subtitle').textContent =
+    `${d?.id ? `[${d.id}] · ` : ''}Level ${level ?? '—'}`;
+
+  document.getElementById('cash-value').textContent =
+    `▣ ${d?.cash != null ? '$' + fmt(d.cash) : '—'}`;
+}
+
+function panel(title, body, extra = '') {
   return `
-    <div class="data-block">
-      <pre>${escapeHtml(JSON.stringify(data, null, 2))}</pre>
-    </div>
-  `;
-}
-
-function dataRows(data, max = 14) {
-  if (!data || typeof data !== "object") {
-    return `<p class="muted small">${escapeHtml(data ?? "No data available.")}</p>`;
-  }
-
-  const entries = Object.entries(data)
-    .filter(([, v]) =>
-      v === null ||
-      ["string", "number", "boolean"].includes(typeof v)
-    )
-    .slice(0, max);
-
-  if (!entries.length) {
-    return `<p class="muted small">The API returned data. The full response is shown below.</p>`;
-  }
-
-  return entries.map(([k, v]) => `
-    <div class="data-row">
-      <span>${escapeHtml(k.replaceAll("_", " "))}</span>
-      <span>${escapeHtml(v)}</span>
-    </div>
-  `).join("");
-}
-
-function card(title, body) {
-  return `
-    <article class="card">
-      <h3>${escapeHtml(title)}</h3>
+    <section class="panel ${extra}">
+      <h2>${title}</h2>
       ${body}
-    </article>
+    </section>
   `;
 }
 
-function loading(title) {
-  document.getElementById("page-title").textContent = title;
+function bar(name, obj, color) {
+  obj = obj && typeof obj === 'object'
+    ? obj
+    : { current: obj };
 
-  app.innerHTML = `
-    <div class="card empty">
-      <div class="emoji">🐾</div>
-      <strong>Loading data …</strong>
-      <p class="small">Fetching data from the MeowStreets API.</p>
-    </div>
-  `;
-}
+  const now = Number(
+    obj.current ??
+    obj.now ??
+    obj.value
+  );
 
-async function loadRoute(route) {
-  const data = await apiGet(route);
-  cached[route] = data;
-  return data;
-}
+  const max = Number(
+    obj.max ??
+    obj.maximum
+  );
 
-function pageShell(title, subtitle, content) {
-  document.getElementById("page-title").textContent = title;
+  if (!Number.isFinite(now)) {
+    return '';
+  }
+
+  const pct =
+    Number.isFinite(max) && max > 0
+      ? Math.max(0, Math.min(100, now / max * 100))
+      : 100;
+
+  const label =
+    name[0].toUpperCase() + name.slice(1);
+
+  const full = obj.full_at
+    ? `Full at ${new Date(Number(obj.full_at)).toLocaleTimeString(
+        'en-GB',
+        { hour: '2-digit', minute: '2-digit' }
+      )} LT`
+    : '';
 
   return `
-    <div class="section-head">
-      <div>
-        <h2>${escapeHtml(title)}</h2>
-        <p>${escapeHtml(subtitle)}</p>
-      </div>
-    </div>
+    <div class="bar-row">
+      <span>${label}</span>
 
-    ${content}
+      <div class="bar-main">
+        <div class="bar-track">
+          <div class="bar-fill ${color}" style="width:${pct}%">
+            ${fmt(now)}${Number.isFinite(max) ? '/' + fmt(max) : ''}
+          </div>
+        </div>
+
+        ${full ? `<div class="bar-full">${full}</div>` : ''}
+      </div>
+
+      <span class="bar-note">▢</span>
+    </div>
   `;
 }
 
-function renderPlay() {
-  document.getElementById("page-title").textContent = "Play MeowStreets";
-
-  app.innerHTML = pageShell(
-    "Play MeowStreets",
-    "Launch the official game from your companion PDA.",
-    `
-      <section class="play-launch">
-        <div class="game-icon">🐾</div>
-
-        <div class="eyebrow">OFFICIAL MEOWSTREETS GAME</div>
-
-        <h2>Ready to enter the city?</h2>
-
-        <p>
-          Open the official game in its own tab.
-          Your MeowStreet PDA stays available so you can
-          switch back to your companion tools.
-        </p>
-
-        <a
-          class="btn"
-          href="https://meowstreets.com/"
-          target="_blank"
-          rel="noopener noreferrer">
-          ▶ &nbsp; Open official game
-        </a>
-      </section>
-
-      <p class="play-footnote">
-        The official website currently prevents reliable
-        in-app embedding in some browsers. Launching it
-        directly avoids the blank embedded window.
-        The companion API remains read-only.
-      </p>
-    `
-  );
-}
-
-function renderDisconnected() {
-  setConnection(false, "Not connected");
-
-  document.getElementById("mast-player-name").textContent =
-    "MEOWSTREET PDA";
-
-  document.getElementById("mast-player-level").textContent =
-    "Companion";
-
-  if (currentPage === "settings") {
-    return renderSettings();
-  }
-
-  app.innerHTML = pageShell(
-    pages[currentPage].title,
-    pages[currentPage].subtitle,
-    `
-      <div class="welcome">
-        <div class="eyebrow">WELCOME TO MEOWSTREET PDA</div>
-
-        <h2>Your city. Your overview.</h2>
-
-        <p>
-          Connect your MeowStreets API key to securely
-          view your game data in this companion app.
-        </p>
-      </div>
-
-      <div class="card">
-        <div class="empty">
-          <div class="emoji">🔑</div>
-
-          <strong>No API connection yet</strong>
-
-          <p class="small">
-            Open Settings and enter your API key.
-          </p>
-
-          <button class="btn" data-action="settings">
-            Go to Settings
-          </button>
-        </div>
-      </div>
-    `
-  );
-}
-
-function findValue(data, keys) {
-  if (!data || typeof data !== "object") {
-    return undefined;
-  }
-
-  for (const key of keys) {
-    if (
-      data[key] !== undefined &&
-      data[key] !== null &&
-      typeof data[key] !== "object"
-    ) {
-      return data[key];
-    }
-  }
-
-  return undefined;
-}
-
-function formatNumber(value) {
-  const number = Number(value);
-
-  return Number.isFinite(number)
-    ? number.toLocaleString("en-US")
-    : String(value ?? "—");
-}
-
-function getPlayerName(data) {
-  return findValue(data, [
-    "name",
-    "username",
-    "player_name",
-    "display_name"
-  ]) || "Your Player Profile";
-}
-
-function getLevel(data) {
-  const level = findValue(data, ["level", "player_level"]);
-
-  return level === undefined
-    ? "MeowStreets player"
-    : `Level ${formatNumber(level)}`;
-}
-
-function renderDashboardSections(data) {
-  const name = getPlayerName(data);
-  const level = getLevel(data);
-
-  const cash = findValue(data, [
-    "cash",
-    "money",
-    "currency",
-    "balance"
-  ]);
-
-  const playerId = findValue(data, [
-    "id",
-    "player_id",
-    "user_id"
-  ]);
-
-  const bars =
-    data?.bars ||
-    data?.resources ||
-    data?.stats?.bars ||
-    {};
-
-  const barCards = Object.keys(bars).length
-    ? Object.entries(bars)
-        .map(([key, value]) => statCard(key, value))
-        .join("")
-    : `<article class="card">${dataRows(data, 8)}</article>`;
-
-  const quickStats = [
-    ["Level", findValue(data, ["level", "player_level"])],
-    ["Experience", findValue(data, ["xp", "experience", "experience_points"])],
-    ["Bank", findValue(data, ["bank", "bank_balance"])],
-    ["Home", findValue(data, ["home", "property", "house"])]
-  ].filter(([, value]) => value !== undefined);
-
-  const summary = quickStats.map(([label, value]) => `
-    <div class="ms-summary-item">
-      <div class="ms-summary-label">${escapeHtml(label)}</div>
-      <div class="ms-summary-value">
-        ${escapeHtml(
-          typeof value === "number"
-            ? formatNumber(value)
-            : value
-        )}
-      </div>
-    </div>
-  `).join("");
-
+function raw(title, d) {
   return `
-    <section class="player-strip">
-      <div class="player-strip-main">
-        <div class="eyebrow">PLAYER OVERVIEW</div>
-
-        <div class="player-strip-name">
-          ${escapeHtml(name)}
-        </div>
-
-        <div class="player-strip-meta">
-          ${playerId !== undefined
-            ? `Player ID ${escapeHtml(playerId)} · `
-            : ""
-          }
-          ${escapeHtml(level)}
-        </div>
-      </div>
-
-      ${
-        cash !== undefined
-          ? `
-            <div class="player-cash">
-              <small>AVAILABLE CASH</small>
-              <strong>$${escapeHtml(formatNumber(cash))}</strong>
-            </div>
-          `
-          : `
-            <div class="player-cash">
-              <small>ACCOUNT</small>
-              <strong>Connected</strong>
-            </div>
-          `
-      }
-    </section>
-
-    <section class="dashboard-block">
-      <div class="dashboard-block-head">
-        <div>
-          <h2>Quick Access</h2>
-          <p>Jump to your most-used PDA sections</p>
-        </div>
-      </div>
-
-      <div class="quick-grid">
-        <button class="quick-tile" data-page="play">
-          <span>▶</span>Play game
-        </button>
-
-        <button class="quick-tile" data-page="profile">
-          <span>♙</span>Player profile
-        </button>
-
-        <button class="quick-tile" data-page="crew">
-          <span>♧</span>Your crew
-        </button>
-
-        <button class="quick-tile" data-page="mews">
-          <span>✉</span>Latest Mews
-        </button>
-      </div>
-    </section>
-
-    <section class="dashboard-block">
-      <div class="dashboard-block-head">
-        <div>
-          <h2>Player Status</h2>
-          <p>Your current game resources</p>
-        </div>
-
-        <button class="btn secondary" data-action="refresh">
-          Refresh
-        </button>
-      </div>
-
-      <div class="ms-stat-grid">
-        ${barCards}
-      </div>
-    </section>
-
-    ${
-      summary
-        ? `
-          <section class="dashboard-block">
-            <div class="dashboard-block-head">
-              <div>
-                <h2>Basic Information</h2>
-                <p>Account details from your player record</p>
-              </div>
-            </div>
-
-            <div class="ms-summary">
-              ${summary}
-            </div>
-          </section>
-        `
-        : ""
-    }
-
-    <details class="ms-raw">
-      <summary>Show raw API response</summary>
-      ${jsonBlock(data)}
+    <details class="panel collapsible">
+      <summary>${title}</summary>
+      <pre class="raw">${esc(JSON.stringify(d, null, 2))}</pre>
     </details>
   `;
 }
 
-async function renderDashboard() {
-  loading("Dashboard");
+function renderDashboard(d) {
+  setPlayer(d);
 
-  try {
-    const data = await loadRoute("/me");
+  const bars = d?.bars || {};
 
-    setConnection(true, "Connected");
+  const barHtml = [
+    ['energy', 'green'],
+    ['nerve', 'red'],
+    ['happiness', 'yellow'],
+    ['health', 'blue']
+  ]
+    .map(([n, c]) =>
+      bars[n] != null ? bar(n, bars[n], c) : ''
+    )
+    .join('');
 
-    document.getElementById("mast-player-name").textContent =
-      String(getPlayerName(data)).toUpperCase();
+  const status =
+    d?.status?.name ||
+    d?.status ||
+    'Unknown';
 
-    document.getElementById("mast-player-level").textContent =
-      getLevel(data);
+  const cooldowns =
+    Array.isArray(d?.cooldowns)
+      ? d.cooldowns
+      : [];
 
-    app.innerHTML = pageShell(
-      "Dashboard",
-      pages.dashboard.subtitle,
-      renderDashboardSections(data)
-    );
-  } catch (error) {
-    setConnection(false, "Connection error");
-    renderError(error);
-  }
-}
+  const events =
+    d?.unread_events ??
+    d?.events_unread ??
+    0;
 
-async function renderDataPage(route, title, subtitle) {
-  loading(title);
+  const messages =
+    d?.unread_mews ??
+    d?.unread_messages ??
+    d?.mews_unread ??
+    0;
 
-  try {
-    const data = await loadRoute(route);
+  const basic = [
+    ['Cash', d?.cash != null ? '$' + fmt(d.cash) : null],
+    ['Bank', d?.bank != null ? '$' + fmt(d.bank) : null],
+    ['Battle Stats', d?.battle_stats != null ? fmt(d.battle_stats) : null],
+    ['Level', d?.level],
+    ['XP', d?.xp]
+  ].filter(x => x[1] != null);
 
-    setConnection(true, "Connected");
-
-    if (route === "/me") {
-      document.getElementById("mast-player-name").textContent =
-        String(getPlayerName(data)).toUpperCase();
-
-      document.getElementById("mast-player-level").textContent =
-        getLevel(data);
-    }
-
-    app.innerHTML = pageShell(
-      title,
-      subtitle,
-      `
-        <div class="grid">
-          ${card("Overview", dataRows(data))}
-
-          ${card(
-            "Status",
-            `
-              <p class="muted small">
-                Successfully loaded from
-                <code>${escapeHtml(route)}</code>.
-              </p>
-
-              <button class="btn secondary" data-action="refresh">
-                Refresh
-              </button>
-            `
-          )}
-        </div>
-
-        <div class="section-head">
-          <div>
-            <h2>API Data</h2>
-            <p>Raw response from the MeowStreets API</p>
-          </div>
-        </div>
-
-        ${jsonBlock(data)}
-      `
-    );
-  } catch (error) {
-    setConnection(false, "Connection error");
-    renderError(error);
-  }
-}
-
-async function renderMews() {
-  loading("Mews");
-
-  try {
-    const data = await loadRoute("/me/mews");
-
-    setConnection(true, "Connected");
-
-    app.innerHTML = pageShell(
-      "Mews",
-      pages.mews.subtitle,
-      `
-        <div class="notice">
-          The API returns Mews in pages.
-          This view currently shows the page returned by the API.
-        </div>
-
-        <div class="section-head">
-          <div>
-            <h2>Latest Mews</h2>
-            <p>Original data from /v1/me/mews</p>
-          </div>
-
-          <button class="btn secondary" data-action="refresh">
-            Refresh
-          </button>
-        </div>
-
-        ${jsonBlock(data)}
-      `
-    );
-  } catch (error) {
-    setConnection(false, "Connection error");
-    renderError(error);
-  }
-}
-
-function renderError(error) {
-  app.innerHTML = pageShell(
-    pages[currentPage].title,
-    pages[currentPage].subtitle,
-    `
-      <div class="card">
-        <div class="empty">
-          <div class="emoji">⚠️</div>
-
-          <strong>Something went wrong</strong>
-
-          <p class="small">${escapeHtml(error.message)}</p>
-
-          <button class="btn" data-action="settings">
-            Open API Settings
-          </button>
-        </div>
-      </div>
-    `
-  );
-}
-
-function renderSettings() {
-  document.getElementById("page-title").textContent = "Settings";
-
-  const connected = hasKey();
-
-  app.innerHTML = pageShell(
-    "API Connection",
-    "Connect your MeowStreets account with an API key.",
-    `
-      <div class="grid">
-        <article class="card">
-          <h3>MeowStreets API</h3>
-
-          <div class="notice">
-            API address:
-            <strong>https://api.meowstreets.com/v1/</strong>
-            <br>
-            The key is sent in the Authorization header,
-            never in the URL.
-          </div>
-
-          <form id="api-form">
-            <div class="field">
-              <label for="api-key">Your API Key</label>
-
-              <input
-                id="api-key"
-                type="password"
-                autocomplete="off"
-                placeholder="ms…"
-                value="${connected ? "••••••••••••" : ""}"
-                ${connected ? "disabled" : ""}
-              >
-            </div>
-
-            <div class="actions">
-              ${
-                connected
-                  ? `
-                    <button
-                      class="btn danger"
-                      type="button"
-                      data-action="disconnect">
-                      Disconnect
-                    </button>
-                  `
-                  : `
-                    <button class="btn" type="submit">
-                      Connect & Verify
-                    </button>
-                  `
-              }
-            </div>
-          </form>
-
-          <p class="muted small">
+  const cooldownHtml = cooldowns.length
+    ? cooldowns.map(x => `
+        <div class="cooldown-line">
+          <span class="symbol">${esc(x.icon || '⏳')}</span>
+          <span>
+            ${esc(x.name || x.label || 'Cooldown')}
+            ·
             ${
-              connected
-                ? "A key is stored for this browser session."
-                : "The key is stored only for this browser session."
+              x.full_at
+                ? new Date(Number(x.full_at)).toLocaleString()
+                : esc(x.remaining || '')
             }
-          </p>
-        </article>
+          </span>
+        </div>
+      `).join('')
+    : '<div class="muted">No cooldown data returned.</div>';
 
-        <article class="card">
-          <h3>Privacy & Security</h3>
+  app.innerHTML = `
+    ${panel(
+      'STATUS',
+      `
+        <div class="status-line">
+          Status: ${esc(status)}
+          <i class="status-dot"></i>
+        </div>
+      `,
+      'status-panel'
+    )}
 
-          <ul class="muted small">
-            <li>Use your own API key with the lowest permission level possible.</li>
-            <li>Never enter your MeowStreets password.</li>
-            <li>Never publish your API key on GitHub.</li>
-            <li>Disconnect on shared devices.</li>
-          </ul>
+    ${panel(
+      'TRAVEL',
+      `
+        <div class="travel-actions">
+          <a href="${GAME_URL}" target="_blank" rel="noopener">
+            ✈<br>TRAVEL AGENCY
+          </a>
 
-          <div class="notice warn">
-            An API key grants access to data allowed by its
-            permission level. Treat it like a password.
-          </div>
-        </article>
+          <button aria-label="Open game" data-action="play">
+            📦
+          </button>
+        </div>
+      `
+    )}
+
+    ${panel(
+      'BARS',
+      barHtml ||
+      '<div class="muted">No resource bars were returned by the API.</div>'
+    )}
+
+    ${panel('COOLDOWNS', cooldownHtml)}
+
+    <details class="panel collapsible" open>
+      <summary>EVENTS ↗</summary>
+      <div class="empty-message">
+        ${
+          Number(events) === 0
+            ? 'No unread events'
+            : `${fmt(events)} unread events`
+        }
       </div>
-    `
-  );
+    </details>
+
+    <details class="panel collapsible" open>
+      <summary>MESSAGES ↗</summary>
+      <div class="empty-message">
+        ${
+          Number(messages) === 0
+            ? 'No unread messages'
+            : 'Unread Mews available'
+        }
+      </div>
+    </details>
+
+    <details class="panel collapsible" open>
+      <summary>BASIC INFO ▢</summary>
+
+      <div class="basic-line">
+        ${
+          basic.length
+            ? basic.map(([k, v]) =>
+                `${esc(k)}: ${esc(v)}`
+              ).join('<br>')
+            : 'Connect a Self-level API key to view your cat information.'
+        }
+      </div>
+    </details>
+
+    ${panel(
+      'MISC',
+      `
+        <div class="misc-line">
+          🐾 Your MeowStreets companion dashboard is connected to read-only game data.
+        </div>
+      `
+    )}
+
+    ${panel(
+      'NETWORTH',
+      `
+        <div class="cash">
+          ${
+            d?.networth != null
+              ? '$' + fmt(d.networth)
+              : 'Not provided by API'
+          }
+        </div>
+      `
+    )}
+
+    ${raw('RAW API DATA', d)}
+  `;
 }
 
-async function connectKey(key) {
-  if (!key || !key.trim()) {
-    toast("Please enter an API key.");
-    return;
-  }
-
-  keyStore.set(key.trim());
-
-  try {
-    await loadRoute("/key");
-
-    setConnection(true, "Connected");
-
-    toast("API key verified successfully.");
-
-    renderSettings();
-  } catch (error) {
-    keyStore.clear();
-
-    setConnection(false, "Not connected");
-
-    toast(error.message);
-
-    renderSettings();
-  }
+function pageHeader(title, body) {
+  app.innerHTML = `
+    <h1 class="page-title">${title}</h1>
+    ${body}
+  `;
 }
 
-async function showPage(page) {
-  currentPage = pages[page] ? page : "dashboard";
+async function showPage(p) {
+  currentPage = pages[p] ? p : 'dashboard';
 
-  document.querySelectorAll(".nav-item").forEach(button => {
-    button.classList.toggle(
-      "active",
-      button.dataset.page === currentPage
+  document.querySelectorAll('[data-page]').forEach(b => {
+    b.classList.toggle(
+      'active',
+      b.dataset.page === currentPage
     );
   });
 
-  if (currentPage === "play") {
-    return renderPlay();
-  }
+  if (p === 'play') {
+    pageHeader(
+      'Play MeowStreets',
+      `
+        <section class="panel">
+          <p>
+            The game runs on MeowStreets itself.
+            If it allows embedding in this browser,
+            it will appear below. Otherwise use the launch link.
+          </p>
 
-  if (!hasKey() && currentPage !== "settings") {
-    renderDisconnected();
+          <iframe
+            class="play-frame"
+            src="${GAME_URL}"
+            title="MeowStreets game"
+            allow="fullscreen">
+          </iframe>
+
+          <p class="play-fallback">
+            <a class="btn"
+               href="${GAME_URL}"
+               target="_blank"
+               rel="noopener">
+              Open MeowStreets in a new tab ↗
+            </a>
+          </p>
+        </section>
+      `
+    );
+
     return;
   }
 
-  if (currentPage === "dashboard") {
-    return renderDashboard();
+  if (p === 'settings') {
+    settings();
+    return;
   }
 
-  if (currentPage === "profile") {
-    return renderDataPage(
-      "/me",
-      "Player Profile",
-      pages.profile.subtitle
+  if (!keyStore.get()) {
+    pageHeader(
+      pages[p],
+      `
+        <section class="panel">
+          <h2>API connection required</h2>
+
+          <p class="muted">
+            Connect a MeowStreets API key to load live game data.
+          </p>
+
+          <button class="btn" data-page="settings">
+            Open Settings
+          </button>
+        </section>
+      `
     );
+
+    return;
   }
 
-  if (currentPage === "crew") {
-    return renderDataPage(
-      "/crew",
-      "Crew",
-      pages.crew.subtitle
-    );
-  }
+  app.innerHTML = `
+    <section class="panel">
+      Loading data…
+    </section>
+  `;
 
-  if (currentPage === "mews") {
-    return renderMews();
-  }
-
-  if (currentPage === "tools") {
-    try {
-      const data = await loadRoute("/city");
-
-      setConnection(true, "Connected");
-
-      app.innerHTML = pageShell(
-        "Tools",
-        pages.tools.subtitle,
-        `
-          <div class="notice">
-            City information from the public API.
-          </div>
-
-          <div class="section-head">
-            <div>
-              <h2>City Status</h2>
-              <p>Original data from /v1/city</p>
-            </div>
-          </div>
-
-          ${jsonBlock(data)}
-        `
-      );
-    } catch (error) {
-      renderError(error);
+  try {
+    if (p === 'dashboard') {
+      const d = await api('/me');
+      renderDashboard(d);
+      return;
     }
 
-    return;
-  }
+    const route = {
+      profile: '/me',
+      crew: '/crew',
+      mews: '/me/mews',
+      city: '/city'
+    }[p];
 
-  if (currentPage === "settings") {
-    return renderSettings();
+    const d = await api(route);
+
+    setPlayer(
+      d?.owner ||
+      d?.cat ||
+      d
+    );
+
+    pageHeader(
+      pages[p],
+      `
+        <section class="panel">
+          <pre class="raw">${esc(JSON.stringify(d, null, 2))}</pre>
+        </section>
+      `
+    );
+
+  } catch (e) {
+    pageHeader(
+      pages[p],
+      `
+        <section class="panel">
+          <h2>Could not load data</h2>
+
+          <p>${esc(e.message)}</p>
+
+          <button class="btn" data-page="settings">
+            Check API Settings
+          </button>
+        </section>
+      `
+    );
   }
 }
 
-document.addEventListener("click", event => {
-  const button = event.target.closest("[data-page]");
+function settings() {
+  const connected = !!keyStore.get();
 
-  if (!button) return;
+  pageHeader(
+    'Settings',
+    `
+      <section class="panel">
+        <h2>MeowStreets API</h2>
 
-  if (button.closest("#navigation")) {
-    document.querySelectorAll(".nav-item").forEach(item => {
-      item.classList.toggle("active", item === button);
-    });
+        <p class="muted">
+          Use a read-only API key.
+          It is stored in this browser session only.
+        </p>
+
+        <form id="key-form">
+          <div class="field">
+            <label for="api-key">API key</label>
+
+            <input
+              id="api-key"
+              type="password"
+              autocomplete="off"
+              placeholder="ms…"
+              ${connected ? 'disabled' : ''}
+            >
+          </div>
+
+          ${
+            connected
+              ? '<button class="btn" type="button" data-action="disconnect">Disconnect</button>'
+              : '<button class="btn" type="submit">Connect & verify</button>'
+          }
+        </form>
+
+        <p class="muted">
+          API endpoint: ${API_BASE}
+        </p>
+
+        <p>
+          <a
+            href="https://meowstreets.com/api-docs/"
+            target="_blank"
+            rel="noopener">
+            Official API documentation ↗
+          </a>
+        </p>
+
+        <p class="muted">
+          Never enter your game password here.
+          The API key only reads data; it cannot play the game
+          or change your account.
+        </p>
+      </section>
+    `
+  );
+}
+
+document.getElementById('quick-nav').addEventListener('click', e => {
+  const b = e.target.closest('[data-page]');
+
+  if (b) {
+    showPage(b.dataset.page);
   }
-
-  showPage(button.dataset.page);
 });
 
-document.querySelector("[data-home]")?.addEventListener(
-  "click",
-  event => {
-    event.preventDefault();
-    showPage("dashboard");
-  }
-);
+document.getElementById('menu-toggle').addEventListener('click', () => {
+  document.getElementById('quick-nav').classList.toggle('open');
+});
 
-app.addEventListener("click", event => {
-  const button = event.target.closest("[data-action]");
+document.getElementById('main-content').addEventListener('click', e => {
+  const b = e.target.closest('[data-page],[data-action]');
 
-  if (!button) return;
+  if (!b) return;
 
-  if (button.dataset.action === "settings") {
-    showPage("settings");
+  if (b.dataset.page) {
+    showPage(b.dataset.page);
   }
 
-  if (button.dataset.action === "refresh") {
-    showPage(currentPage);
+  if (b.dataset.action === 'play') {
+    showPage('play');
   }
 
-  if (button.dataset.action === "disconnect") {
+  if (b.dataset.action === 'disconnect') {
     keyStore.clear();
     cached = {};
 
-    setConnection(false, "Not connected");
+    toast('API key disconnected.');
 
-    toast("API connection disconnected.");
-
-    showPage("settings");
+    settings();
   }
 });
 
-app.addEventListener("submit", event => {
-  if (event.target.id !== "api-form") return;
+app.addEventListener('submit', async e => {
+  if (e.target.id !== 'key-form') return;
 
-  event.preventDefault();
+  e.preventDefault();
 
-  const input = document.getElementById("api-key");
+  const k = document.getElementById('api-key').value.trim();
 
-  if (input) {
-    connectKey(input.value);
+  if (!k) {
+    return toast('Enter your API key.');
+  }
+
+  keyStore.set(k);
+
+  try {
+    const d = await api('/key');
+
+    setPlayer(d.owner || d);
+
+    toast('API key verified.');
+
+    settings();
+
+  } catch (err) {
+    keyStore.clear();
+
+    toast(err.message);
+
+    settings();
   }
 });
 
-setConnection(
-  hasKey(),
-  hasKey() ? "Connected" : "Not connected"
-);
-
-showPage("dashboard");
+showPage('dashboard');
