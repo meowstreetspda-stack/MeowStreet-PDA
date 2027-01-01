@@ -1,18 +1,47 @@
-# MeowStreet-PDA
+MEOWSTREET PDA — Reference-style build
 
-Mobile-first companion interface for MeowStreets.
+Upload these three files to the ROOT of your GitHub Pages repository,
+replacing the existing files:
 
-## Files
-- `index.html` – app structure
-- `style.css` – responsive dark MeowStreet design
-- `app.js` – navigation and read-only API calls
+- index.html
+- style.css
+- app.js
 
-## Run
-Open `index.html` through a local/static web server or deploy the folder as a static site.
+The layout follows the supplied Torn PDA references:
 
-## API
-Uses `https://api.meowstreets.com/v1/` and sends the key in the `Authorization: Bearer ...` header.
-The key is held in `sessionStorage` for the current browser session and is not included in the repository.
+- Fixed dark player header
+- Compact mobile cards
+- Resource bars
+- Cooldowns
+- Events
+- Messages
+- Basic info
+- Misc sections
 
-## Important
-Use a dedicated API key with the lowest required permission level. Never commit or share the key. This app only reads data; it does not perform game actions.
+The small cat/game icon in the header opens the game at:
+
+https://meowstreets.com/
+
+The Play page also attempts to show the game in an embedded frame.
+If the game or browser blocks embedding, use the
+"Open MeowStreets in a new tab" link.
+
+API:
+
+Base URL:
+https://api.meowstreets.com/v1
+
+Existing read-only routes used:
+
+- /key
+- /me
+- /crew
+- /me/mews
+- /city
+
+The API key is stored in sessionStorage for this browser session only.
+
+The API is read-only and cannot perform game actions.
+
+Live fields display when returned by the API.
+Fields not included in the official response are not fabricated.
